@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>念力爆發％ — Psychic Burst Prototype v1</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23181426'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%235cf8ff' stroke-width='5'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-family='sans-serif' font-size='24' font-weight='900' fill='%23ffcf56'%3E%25%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.js",
+      "jolt-physics": "./vendor/jolt-physics.wasm-compat.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas"></canvas>
+    <canvas id="vfx-canvas"></canvas>
+    <div id="damage-flash"></div>
+    <div id="burst-vignette"></div>
+
+    <!-- HUD -->
+    <div id="hud">
+      <!-- Top Left: HP, Wave, Objective -->
+      <div class="hud-top-left">
+        <div class="hp-panel">
+          <div class="hp-label"><span>HP</span><span id="hp-text">100 / 100</span></div>
+          <div class="hp-bar-bg"><div id="hp-bar-fill" style="width:100%"></div></div>
+        </div>
+        <div class="stats-row">
+          <div class="stat-chip"><span class="label">波次</span><span id="wave-text" class="val">1 / 3</span></div>
+          <div class="stat-chip"><span class="label">剩餘敵人</span><span id="enemies-text" class="val">3</span></div>
+          <div class="stat-chip"><span class="label">擊倒</span><span id="ko-text" class="val">0</span></div>
+          <div class="stat-chip"><span class="label">分數</span><span id="score-text" class="val">0</span></div>
+        </div>
+        <div id="objective-banner">目標：用念力抓起物件砸飛所有敵人，活過 3 波！</div>
+      </div>
+
+      <!-- Top Center: Huge Emotion % -->
+      <div class="hud-top-center" id="emotion-container">
+        <div class="emotion-caption" id="emotion-caption">EMOTION</div>
+        <div class="emotion-value" id="emotion-value">0<span class="pct">%</span></div>
+        <div class="burst-timer-bar" id="burst-timer-wrap">
+          <div class="burst-timer-fill" id="burst-timer-fill"></div>
+        </div>
+      </div>
+
+      <!-- Top Right: Meta, FPS, Quality, Fullscreen -->
+      <div class="hud-top-right">
+        <div class="meta-row">
+          <span class="badge">prototype v1</span>
+          <span class="badge" id="fps-text">60 FPS</span>
+        </div>
+        <div class="util-row">
+          <button id="btn-quality" class="util-btn" type="button" title="切換畫質">畫質：高</button>
+          <button id="btn-fullscreen" class="util-btn" type="button" title="全螢幕">全螢幕</button>
+          <button id="btn-restart-hud" class="util-btn" type="button" title="重新開始 (R)">重開</button>
+        </div>
+        <div class="controls-hint" id="desktop-hint">
+          WASD 移動｜滑鼠瞄準（點擊鎖定 / 右鍵拖曳）<br/>
+          按住左鍵或 E 抓取・放開投擲｜Shift 閃避｜R 重開
+        </div>
+      </div>
+
+      <!-- Center Crosshair & Target Lock Info -->
+      <div id="crosshair">
+        <div class="ch-ring"></div>
+        <div class="ch-dot"></div>
+        <div id="target-label"></div>
+      </div>
+
+      <!-- Announcement Banner (Wave / Burst) -->
+      <div id="center-banner"></div>
+
+      <!-- Floating Damage Numbers Layer -->
+      <div id="floating-layer"></div>
+    </div>
+
+    <!-- Touch Controls (shown only on touch devices or ?touch=1) -->
+    <div id="touch-ui" aria-hidden="true">
+      <div id="joy-zone">
+        <div id="joy-base">
+          <div id="joy-knob"></div>
+        </div>
+      </div>
+      <div id="aim-zone"></div>
+      <div id="touch-buttons">
+        <button id="btn-touch-dodge" class="touch-btn touch-btn-dodge" type="button">閃避</button>
+        <button id="btn-touch-grab" class="touch-btn touch-btn-grab" type="button">抓取</button>
+        <button id="btn-touch-throw" class="touch-btn touch-btn-throw" type="button">投擲</button>
+      </div>
+    </div>
+
+    <!-- Landscape Hint for Portrait Mobile -->
+    <div id="landscape-hint">
+      <div class="landscape-card">
+        <div class="landscape-icon">📱↻</div>
+        <div class="landscape-title">建議橫向遊玩</div>
+        <div class="landscape-desc">請將裝置旋轉為橫向以獲得最佳視野與操作體驗</div>
+        <button id="btn-dismiss-landscape" class="primary-btn" type="button">仍以直向繼續</button>
+      </div>
+    </div>
+
+    <!-- End / Settlement Overlay -->
+    <div id="end-overlay" class="hidden">
+      <div class="end-card">
+        <div id="end-title" class="end-title">CLEARED!</div>
+        <div id="end-subtitle" class="end-subtitle">黃昏街道的騷動平息了</div>
+        <div class="end-stats">
+          <div class="end-stat"><span>最終分數</span><strong id="end-score">0</strong></div>
+          <div class="end-stat"><span>擊倒敵人</span><strong id="end-ko">0</strong></div>
+          <div class="end-stat"><span>達成波次</span><strong id="end-wave">1 / 3</strong></div>
+        </div>
+        <button id="btn-restart-end" class="primary-btn" type="button">重新開始 (R)</button>
+      </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay">
+      <div class="loading-box">
+        <div class="loading-title">念力爆發％</div>
+        <div class="loading-sub" id="loading-status">初始化物理引擎與黃昏街道...</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
